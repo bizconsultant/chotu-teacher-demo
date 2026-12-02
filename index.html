@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=c3" />
-  <link rel="stylesheet" href="css/course.css?v=c3" />
+  <link rel="stylesheet" href="css/styles.css?v=c4" />
+  <link rel="stylesheet" href="css/course.css?v=c4" />
   <link rel="icon" href="assets/chotu.png" />
 </head>
 <body>
@@ -104,6 +104,7 @@
             <button type="button" class="lesson-card" id="card-english"><span class="emoji">🔤</span><span data-i18n="english">English</span><small class="card-sub" id="english-card-sub"></small></button>
             <button type="button" class="lesson-card" id="card-maths"><span class="emoji">🔢</span><span data-i18n="maths">Maths</span><small class="card-sub" id="maths-card-sub"></small></button>
             <button type="button" class="lesson-card" id="card-logic"><span class="tag tag-basic" data-i18n="basicTag">Basic</span><span class="emoji">🧩</span><span data-i18n="logic">Thinking &amp; Logic</span></button>
+            <button type="button" class="lesson-card hidden" id="card-world"><span class="tag tag-new" data-i18n="newTag">New</span><span class="emoji">🌍</span><span id="world-tile-label">Know My World</span><small class="card-sub" id="world-card-sub"></small></button>
             <button type="button" class="lesson-card" id="card-slate"><span class="emoji">✏️</span><span data-i18n="slate">Slate</span></button>
             <button type="button" class="lesson-card" id="card-talk"><span class="tag" data-i18n="premiumTag">Premium</span><span class="emoji">🎙️</span><span data-i18n="talk">Talk to Chotu</span></button>
             <button type="button" class="lesson-card" id="card-rupees"><span class="tag" data-i18n="premiumTag">Premium</span><span class="emoji">🪙</span><span data-i18n="rupees">Rupee coins</span></button>
@@ -178,6 +179,7 @@
             <div class="stat"><span data-i18n="week">Week of 16 Nov 2026</span><span></span></div>
             <div class="stat"><span data-i18n="englishProgress">English</span><strong id="report-eng"></strong></div>
             <div class="stat"><span data-i18n="mathsProgress">Maths</span><strong id="report-math"></strong></div>
+            <div class="stat hidden" id="row-world"><span id="report-world-label">Know My World</span><strong id="report-world"></strong></div>
             <div class="stat"><span data-i18n="speaking">Speaking practice</span><strong id="report-speak"></strong></div>
             <div class="stat"><span data-i18n="hindiPath">Hindi path</span><strong id="report-hindi"></strong></div>
             <div class="stat"><span data-i18n="nextFocus">Next week</span><strong id="report-next"></strong></div>
@@ -257,16 +259,19 @@
       <div class="toast" id="toast" role="status"></div>
     </div>
   </div>
-  <script src="js/sfx.js?v=c3"></script>
-  <script src="js/course-data.js?v=c3"></script>
-  <script src="js/nursery-v2.js?v=c3"></script>
-  <script src="js/ukg-v2.js?v=c3"></script>
-  <script src="js/class1-v2.js?v=c3"></script>
-  <script src="js/ui.js?v=c3"></script>
-  <script src="js/course.js?v=c3"></script>
-  <script src="js/reels.js?v=c3"></script>
-  <script src="js/app.js?v=c3"></script>
-  <script src="js/fun.js?v=c3"></script>
-  <script src="js/rhymes.js?v=c3"></script>
+  <script src="js/sfx.js?v=c4"></script>
+  <script src="js/course-data.js?v=c4"></script>
+  <script src="js/nursery-v2.js?v=c4"></script>
+  <script src="js/ukg-v2.js?v=c4"></script>
+  <script src="js/class1-v2.js?v=c4"></script>
+  <script src="js/world-art.js?v=c4"></script>
+  <script src="js/world-data.js?v=c4"></script>
+  <script src="js/world.js?v=c4"></script>
+  <script src="js/ui.js?v=c4"></script>
+  <script src="js/course.js?v=c4"></script>
+  <script src="js/reels.js?v=c4"></script>
+  <script src="js/app.js?v=c4"></script>
+  <script src="js/fun.js?v=c4"></script>
+  <script src="js/rhymes.js?v=c4"></script>
 </body>
 </html>

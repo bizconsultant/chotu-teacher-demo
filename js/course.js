@@ -84,6 +84,7 @@
     if (f === "english") return txt("English", "अंग्रेज़ी");
     if (f === "maths") return txt("Maths", "गणित");
     if (f === "logic") return txt("Thinking & Logic", "सोच और तर्क");
+    if (f === "world") return txt("Know My World", "मेरी दुनिया");
     return txt("Course map", "कोर्स मानचित्र");
   }
 
@@ -101,7 +102,9 @@
     // subject tabs
     const tabs = C().$("#map-tabs");
     if (tabs) {
-      const defs = [[null, "🗺️ " + txt("All", "सब")], ["english", "🔤 " + txt("English", "अंग्रेज़ी")], ["maths", "🔢 " + txt("Maths", "गणित")], ["logic", "🧩 " + txt("Logic", "तर्क")]];
+      const defs = [[null, "🗺️ " + txt("All", "सब")], ["english", "🔤 " + txt("English", "अंग्रेज़ी")], ["maths", "🔢 " + txt("Maths", "गणित")]];
+      if (unitsFor(age).some((x) => x.subject === "world")) defs.push(["world", "🌍 " + txt("My World", "मेरी दुनिया")]);
+      defs.push(["logic", "🧩 " + txt("Logic", "तर्क")]);
       tabs.innerHTML = "";
       defs.forEach(([key, label]) => {
         const b = document.createElement("button");
@@ -120,6 +123,7 @@
     const groups = [
       { key: "english", title: txt("English · 10 Basic units", "अंग्रेज़ी · 10 बेसिक इकाई") },
       { key: "maths", title: txt("Maths · 10 Basic units", "गणित · 10 बेसिक इकाई") },
+      { key: "world", title: txt("Know My World · 12 Basic units", "मेरी दुनिया · 12 बेसिक इकाई") },
       { key: "logic", title: txt("Thinking & Logic units", "सोच और तर्क की इकाइयाँ") },
       { key: "premium", title: txt("Premium units", "प्रीमियम इकाई") }
     ];
@@ -167,7 +171,7 @@
   }
 
   function openMap(subject) {
-    mapFilter = (subject === "english" || subject === "maths" || subject === "logic") ? subject : null;
+    mapFilter = (subject === "english" || subject === "maths" || subject === "logic" || subject === "world") ? subject : null;
     C().showScreen("map");
     renderMap();
   }
@@ -298,7 +302,7 @@
   function drawObjective(stage, u) {
     const head = C().txt("Today we will learn:", "आज हम सीखेंगे:");
     const goal = objText(u);
-    const subj = u.subject === "maths" ? C().txt("Maths", "गणित") : u.subject === "english" ? C().txt("English", "अंग्रेज़ी") : C().txt("Premium", "प्रीमियम");
+    const subj = u.subject === "maths" ? C().txt("Maths", "गणित") : u.subject === "english" ? C().txt("English", "अंग्रेज़ी") : u.subject === "world" ? C().txt("Know My World", "मेरी दुनिया") : C().txt("Premium", "प्रीमियम");
     const spoken = head.replace(":", ".") + " " + goal + ".";
     stage.innerHTML = '<div class="obj-card"><img class="obj-chotu" src="assets/chotu-point.png" alt="Chotu pointing">' +
       '<p class="obj-head">🎯 ' + head + '</p><p class="obj-big">' + UI().esc(goal) + '</p>' +
@@ -310,6 +314,7 @@
   }
 
   function drawTeach(stage, u) {
+    if (u.world && window.ChotuWorld && window.ChotuWorld.drawTeach) return window.ChotuWorld.drawTeach(stage, u, helpers());
     const t = u.teach || {};
     const cap = C().txt(t.capEn, t.capHi);
     const spoken = C().txt(t.speakEn, t.speakHi || t.speakEn);
@@ -360,6 +365,8 @@
     if (act.type === "say") {
       UI().sayTask(stage, {
         instr, spoken, word: act.word, emoji: act.emoji, accept: act.accept,
+        lang: u.world && C().state.lang === "hi" ? "hi-IN" : undefined,
+        okMsg: act.okEn ? C().txt(act.okEn, act.okHi || act.okEn) : undefined,
         micLabel: C().txt(act.micEn || "Tap and say", act.micHi || "टैप करो और बोलो"),
         onDone: actFinished
       });
@@ -418,8 +425,8 @@
 
   function drawMatch(stage, act, title) {
     const pairs = C().shuffle((act.pairs || []).slice());
-    const left = C().shuffle(pairs.map((p) => ({ side: "l", key: p.key, label: C().txt(p.leftEn, p.leftHi) })));
-    const right = C().shuffle(pairs.map((p) => ({ side: "r", key: p.key, label: C().txt(p.rightEn, p.rightHi) })));
+    const left = C().shuffle(pairs.map((p) => ({ side: "l", key: p.key, label: C().txt(p.leftEn, p.leftHi), html: p.leftHtml, ok: p.okEn ? C().txt(p.okEn, p.okHi || p.okEn) : "" })));
+    const right = C().shuffle(pairs.map((p) => ({ side: "r", key: p.key, label: C().txt(p.rightEn, p.rightHi), html: p.rightHtml, ok: p.okEn ? C().txt(p.okEn, p.okHi || p.okEn) : "" })));
     stage.innerHTML = title + "<p class='hint'>" + C().txt("Tap one on the left, then its match on the right.", "बाईं ओर से एक पर टैप करो, फिर दाईं ओर उसकी जोड़ी पर टैप करो।") + "</p>" +
       "<div class='match-grid match-cols' id='match-grid'><div class='match-col' data-side='l'></div><div class='match-col' data-side='r'></div></div>";
     const colL = C().$("#match-grid [data-side='l']");
@@ -427,8 +434,9 @@
     let pick = null, found = 0;
     function card(item) {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "match-card"; b.setAttribute("data-side", item.side); b.setAttribute("data-key", item.key);
-      b.textContent = item.label;
+      b.type = "button"; b.className = "match-card" + (item.html ? " has-pic" : ""); b.setAttribute("data-side", item.side); b.setAttribute("data-key", item.key);
+      if (item.html) { b.innerHTML = '<span class="mc-pic">' + item.html + '</span><span class="mc-label"></span>'; b.querySelector(".mc-label").textContent = item.label; }
+      else b.textContent = item.label;
       b.addEventListener("click", () => {
         if (b.classList.contains("paired") || b.disabled) return;
         if (!pick) {
@@ -444,17 +452,19 @@
         }
         const ok = pick.item.key === item.key && pick.item.side !== item.side;
         const first = pick.b;
+        const pick0ok = pick.item.ok || "";
         first.classList.remove("on");
         pick = null;
         if (ok) {
           first.classList.add("paired"); b.classList.add("paired");
           first.disabled = true; b.disabled = true;
-          first.textContent = "✓ " + first.textContent;
-          b.textContent = "✓ " + b.textContent;
+          first.insertAdjacentHTML("afterbegin", '<span class="tick">✓</span> ');
+          b.insertAdjacentHTML("afterbegin", '<span class="tick">✓</span> ');
           found++;
           const rem = pairs.length - found;
-          if (found >= pairs.length) { fb(true, C().txt("All pairs matched!", "सभी जोड़ियाँ मिल गईं!")); actFinished(); C().addStars(1); }
-          else fb(true, C().txt("Matched! " + rem + " left.", "शाबाश! " + rem + " बाकी।"));
+          const okLine = item.ok || pick0ok;
+          if (found >= pairs.length) { fb(true, okLine ? okLine + " " + C().txt("All pairs matched!", "सभी जोड़ियाँ मिल गईं!") : C().txt("All pairs matched!", "सभी जोड़ियाँ मिल गईं!")); if (okLine) C().speakRaw(okLine, null, { remember: false }); actFinished(); C().addStars(1); }
+          else { fb(true, okLine ? okLine + " " + C().txt(rem + " left.", rem + " बाकी।") : C().txt("Matched! " + rem + " left.", "शाबाश! " + rem + " बाकी।")); if (okLine) C().speakRaw(okLine, null, { remember: false }); }
         } else {
           first.classList.add("wrong"); b.classList.add("wrong");
           setTimeout(() => { first.classList.remove("wrong"); b.classList.remove("wrong"); }, 450);
@@ -504,14 +514,16 @@
       z.innerHTML = "<strong>" + C().txt(g.en, g.hi) + "</strong>";
       gbox.appendChild(z);
     });
-    const items = C().shuffle([].concat.apply([], groups.map((g) => (g.items || []).map((it) => ({ group: g.id, label: typeof it === "string" ? it : C().txt(it.en, it.hi) })))));
+    const items = C().shuffle([].concat.apply([], groups.map((g) => (g.items || []).map((it) => ({ group: g.id, gname: C().txt(g.en, g.hi), ok: g.okEn ? C().txt(g.okEn, g.okHi || g.okEn) : "", label: typeof it === "string" ? it : C().txt(it.en, it.hi), html: typeof it === "string" ? "" : it.html })))));
     total = items.length;
     items.forEach((it) => {
       const b = document.createElement("button");
-      b.type = "button"; b.className = "sort-item"; b.textContent = it.label;
+      b.type = "button"; b.className = "sort-item" + (it.html ? " has-pic" : "");
+      if (it.html) { b.innerHTML = '<span class="mc-pic">' + it.html + '</span><span class="mc-label"></span>'; b.querySelector(".mc-label").textContent = it.label; }
+      else b.textContent = it.label;
       b.addEventListener("click", () => {
         C().$$("#sort-items .sort-item").forEach((el) => el.classList.remove("on"));
-        b.classList.add("on"); b._group = it.group; sfx().pop();
+        b.classList.add("on"); b._group = it.group; if (it.html) { b._label = it.label; b._ok = it.ok; b._gname = it.gname.replace(/^[^\p{L}\p{N}]+/u, ""); } sfx().pop();
         stage._sortPick = b;
         fb(null, C().txt("Picked: " + it.label + " — now tap its box!", "चुना: " + it.label + " — अब इसके डिब्बे पर टैप करो!"));
       });
@@ -522,7 +534,10 @@
         const b = stage._sortPick; if (!b) return;
         const ok = b._group === z.getAttribute("data-group");
         if (ok) { z.appendChild(b); b.classList.remove("on"); placed++; stage._sortPick = null; sfx().pop();
-          if (placed >= total) { fb(true, C().txt("Sorted well!", "बहुत अच्छा छाँटा!")); actFinished(); C().addStars(1); }
+          const sl = b._label ? (b._ok ? b._ok.replace("{n}", b._label) : C().txt("Yes! " + b._label + " goes in: " + b._gname + ".", "हाँ! " + b._label + " यहाँ आता है: " + b._gname + "।")) : "";
+          if (b._label) C().speakRaw(sl, null, { remember: false });
+          if (placed >= total) { fb(true, sl ? sl + " " + C().txt("Sorted well!", "बहुत अच्छा छाँटा!") : C().txt("Sorted well!", "बहुत अच्छा छाँटा!")); actFinished(); C().addStars(1); }
+          else if (sl) fb(true, sl);
         } else fb(false);
       });
     });
@@ -678,6 +693,7 @@
     const nAct = Math.min((u.activities || []).length, 3);
     if (current.step === "objective") { current.step = "teach"; drawUnit(); return; }
     if (current.step === "teach") {
+      if (u.world && window.ChotuWorld && window.ChotuWorld.teachNext && window.ChotuWorld.teachNext(current, helpers())) return;
       current.step = nAct ? "activity" : "practice"; current.actIndex = 0; drawUnit(); return;
     }
     if (current.step === "activity") {
@@ -713,7 +729,7 @@
       const p = save.progress[u.id];
       const st = p && p.done ? "done" : p && p.started ? "going" : "new";
       const label = st === "done" ? "✓ " + txt("Done", "पूरा") : st === "going" ? "▶ " + txt("In progress", "जारी है") : "○ " + txt("Not started", "शुरू नहीं हुआ");
-      h += '<div class="goal-row ' + st + '" data-unit="' + u.id + '"><div class="goal-top"><strong>' + (u.subject === "maths" ? txt("Maths", "गणित") : txt("English", "अंग्रेज़ी")) + " " + u.n + " · " +
+      h += '<div class="goal-row ' + st + '" data-unit="' + u.id + '"><div class="goal-top"><strong>' + (u.subject === "maths" ? txt("Maths", "गणित") : u.subject === "world" ? txt("My World", "मेरी दुनिया") : txt("English", "अंग्रेज़ी")) + " " + u.n + " · " +
         UI().esc(txt(u.titleEn, u.titleHi)) + '</strong><span class="goal-st">' + label + '</span></div><div class="goal-txt">🎯 ' + UI().esc(goalText(u)) + "</div></div>";
     });
     root.innerHTML = h;
@@ -750,6 +766,8 @@
     updateHomeProgress();
   }
 
+  function helpers() { return { nextBtn, setBar, fb, clearFb, sceneHTML, actorHTML, showNext, current: () => current, advance }; }
+
   window.ChotuCourse = {
     boot, openMap, openUnit, renderMap, updateHomeProgress, setPremium,
     isPremiumOn, statusOf, unitsFor, counts,
@@ -760,7 +778,7 @@
       if (C().state.screen === "unit" && current) { C().stopSpeak(); drawUnit(); }
     },
     onScreen(id) { if (id === "map") renderMap(); if (id === "home") updateHomeProgress(); if (id === "report") renderGoals(); },
-    renderGoals, getFilter: () => mapFilter, current: () => current
+    renderGoals, getFilter: () => mapFilter, current: () => current, save: () => save
   };
   if (window.Chotu) window.ChotuCourse.boot();
 })();

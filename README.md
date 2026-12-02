@@ -41,6 +41,13 @@ python3 -m http.server 4173
 - **New Class 1 rhymes** (traditional, public domain): *Once I Saw a Little Bird* (also in NCERT Class 1 *Marigold*), *Here We Go Round the Mulberry Bush*, *Old MacDonald Had a Farm*, *Thirty Days Hath September*, and *Haathi Raja Kahan Chale* (traditional Hindi folk rhyme).
 - The other 23 Class 1 units have the syllabus title and goal but still the older question text.
 
+## Round K: LKG "Know My World" (मेरी दुनिया)
+
+- **New subject** with its own home tile (LKG only) and its own map tab, 12 units: Know the Fruits (10 items), Vegetables (10), Animals (15), Spices (8 + a safety note), Relationships (14), Transport (11 + 3 safety notes), Colours (10), My Body (9), Shapes Around Us (8), Days, Months & Seasons (7 days, 12 months, 4 seasons incl. monsoon), Good Habits & Safety (11) and Community Helpers (8). Units unlock in order and show in the parent report and goals.
+- **Every item** shows its English and Hindi name, a big picture, and ONE short sentence (text + voice): Chotu says the name (English then Hindi in English mode, Hindi then English in Hindi mode), then the sentence, all through the central cover-voice `speak()`. Right answers in activities and practice reuse the same line ("Yes! Banana. Monkeys love bananas!").
+- **Pictures:** emoji where one is clearly right; otherwise flat 2D drawings in `js/world-art.js` (guava, chikoo, papaya, jamun, litchi, bhindi, lauki, karela, baingan, gobhi, palak, 7 spices, 14 relatives, 8 helpers, auto-rickshaw, bullock cart, colour swatches, shapes, day tiles, safety signs).
+- Content lives in `js/world-data.js`, the unit builder and teach carousel in `js/world.js`. Each unit: objective card, teach carousel, 3 activities (say-it, sort, match with pictures, or a tap question), a 20-question no-repeat pool (8 practice, 5 star check, 7 fresh for a retry), "You learnt" card, parent goal, full Hindi mode.
+
 ## Limits
 
 - This is a front-end web prototype, not a native Play Store or App Store app. Nothing is billed. Parent reports use clearly labelled sample data.

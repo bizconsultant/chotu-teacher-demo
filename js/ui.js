@@ -120,7 +120,7 @@
           b.classList.add("selected", "cheer");
           buttons.forEach((x) => { x.disabled = true; });
           const first = tries === 0;
-          const msg = C().praise();
+          const msg = item.okEn ? txt(item.okEn, item.okHi || item.okEn) : C().praise();
           fbk.className = "fbk ok"; fbk.innerHTML = "<span class='fbk-star'>⭐</span> " + esc(msg);
           sfx().correct();
           if (first) C().addStars(1);
@@ -190,7 +190,7 @@
       mic.classList.remove("listening"); mic.classList.add("done");
       sfx().correct();
       C().addStars(1);
-      const msg = C().praise();
+      const msg = o.okMsg || C().praise();
       status.className = "mic-note ok";
       status.textContent = "⭐ " + msg + (heard ? "  (" + txt("I heard", "मैंने सुना") + ": “" + heard + "”)" : "");
       C().speakRaw(msg, null, { remember: false });
