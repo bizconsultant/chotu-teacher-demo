@@ -643,6 +643,7 @@
     speech.token += 1;
     speech.timers.forEach(clearTimeout);
     speech.timers = [];
+    stopClip();
     if (window.speechSynthesis) { try { speechSynthesis.cancel(); } catch (e) {} }
   }
   function splitSentences(text) {
@@ -656,56 +657,199 @@
     const want = normalizeLang(langCode).slice(0, 2);
     return !!v && (v.lang || "").toLowerCase().slice(0, 2) === want;
   }
-  // speak(text, {lang, split, gap, rate, pitch, onDone, onBoundary(charIndexInText)})
+  function cleanSpeech(text) {
+    return String(text || "").replace(/[\u{1F000}-\u{1FFFF}\u{2190}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, " ").replace(/\s+([.,!?।])/g, "$1").replace(/:/g, ",").replace(/\s+/g, " ").trim();
+  }
+  // The exact pieces speak() says one after another (also used to build the recorded-voice list).
+  function speechChunks(text, split) {
+    const t = cleanSpeech(text);
+    if (!t) return [];
+    return split === false ? [t] : splitSentences(t);
+  }
+
+  // ---- Recorded voice (Sarvam Bulbul "Aayan"), with the device voice as fallback ----
+  // assets/audio/manifest.json maps "en|normalized sentence" -> "en/<content-hash>.mp3".
+  // Any sentence that is not recorded, or a clip that fails to load/play, uses speechSynthesis
+  // with the cover "Hi Chotu" settings, so nothing ever goes silent.
+  const AUDIO_V = "a1";
+  const SILENT_WAV = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
+  const CLIP = { manifest: null, loading: null, base: "assets/audio/", audio: null, warmed: {}, misses: [], hits: 0, fails: 0, plays: 0, unlocked: false };
+  function clipKey(lang, text) {
+    return (normalizeLang(lang) === "hi-IN" ? "hi" : "en") + "|" + String(text || "").normalize("NFC").replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[-\u2010-\u2014]/g, " ").replace(/\s+/g, " ").trim().replace(/[\s.,!।…]+$/u, "").toLowerCase();
+  }
+  function loadManifest() {
+    if (CLIP.loading) return CLIP.loading;
+    if (!window.fetch) { CLIP.manifest = {}; CLIP.loading = Promise.resolve(); return CLIP.loading; }
+    CLIP.loading = fetch(CLIP.base + "manifest.json?v=" + AUDIO_V)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { CLIP.manifest = (j && j.clips) || {}; })
+      .catch(() => { CLIP.manifest = {}; });
+    return CLIP.loading;
+  }
+  function whenManifest(cb) {
+    if (CLIP.manifest) { cb(); return; }
+    let done = false;
+    const f = () => { if (!done) { done = true; cb(); } };
+    loadManifest().then(f, f);
+    setTimeout(f, 1500);
+  }
+  function clipUrl(lang, chunk) {
+    const m = CLIP.manifest;
+    if (!m) return null;
+    const f = m[clipKey(lang, chunk)];
+    return f ? CLIP.base + f : null;
+  }
+  function hasClip(text, lang, split) {
+    const ch = speechChunks(text, split);
+    return !!ch.length && ch.every((c) => !!clipUrl(normalizeLang(lang), c));
+  }
+  function warm(url) {
+    if (!url || CLIP.warmed[url] || !window.fetch) return;
+    CLIP.warmed[url] = 1;
+    try { fetch(url).catch(() => { delete CLIP.warmed[url]; }); } catch (e) { delete CLIP.warmed[url]; }
+  }
+  function preloadSpeech(text, lang, split) {
+    whenManifest(() => speechChunks(text, split).forEach((c) => warm(clipUrl(normalizeLang(lang), c))));
+  }
+  function audioEl() {
+    if (!CLIP.audio && window.Audio) { CLIP.audio = new Audio(); CLIP.audio.preload = "auto"; }
+    return CLIP.audio;
+  }
+  // iPhone/Android only allow sound after a tap: prime the one shared player on the first touch.
+  function unlockAudio() {
+    if (CLIP.unlocked) return;
+    CLIP.unlocked = true;
+    const a = audioEl();
+    if (!a || (a.src && !a.paused)) return;
+    try { a.src = SILENT_WAV; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  }
+  function clipRate() { return getSpeed() === "slow" ? 1.0 : 1.15; }
+  function stopClip() {
+    const a = CLIP.audio;
+    if (a) { a.onended = a.onerror = a.onplaying = a.onloadedmetadata = null; try { a.pause(); } catch (e) {} }
+  }
+  // play one recorded sentence; onEnd after it finishes, onFail (-> device voice) if it cannot play
+  function playClip(url, my, onEnd, onFail, onProgress) {
+    const a = audioEl();
+    if (!a) { onFail(); return; }
+    let started = false, over = false, raf = 0;
+    const rate = clipRate();
+    const finish = (ok) => {
+      if (over) return;
+      over = true;
+      a.onended = a.onerror = a.onplaying = a.onloadedmetadata = null;
+      if (raf) cancelAnimationFrame(raf);
+      if (my !== speech.token) return;
+      if (ok) { CLIP.hits += 1; onEnd(); } else { CLIP.fails += 1; try { a.pause(); } catch (e) {} onFail(); }
+    };
+    const tick = () => {
+      if (over || my !== speech.token) return;
+      if (onProgress && a.duration && isFinite(a.duration)) onProgress(a.currentTime, a.duration);
+      raf = requestAnimationFrame(tick);
+    };
+    a.onended = () => finish(true);
+    a.onerror = () => finish(started);
+    a.onplaying = () => { if (!started) CLIP.plays += 1; started = true; try { a.playbackRate = rate; } catch (e) {} if (onProgress && !raf) raf = requestAnimationFrame(tick); };
+    a.onloadedmetadata = () => {
+      if (a.duration && isFinite(a.duration)) speech.timers.push(setTimeout(() => { if (!over && my === speech.token) finish(true); }, a.duration / rate * 1000 + 2500));
+    };
+    try {
+      a.src = url;
+      a.defaultPlaybackRate = rate; a.playbackRate = rate;
+      try { a.preservesPitch = true; } catch (e) {}
+      const p = a.play();
+      if (p && p.catch) p.catch(() => { if (!started) finish(false); });
+    } catch (e) { finish(false); return; }
+    // slow network / blocked autoplay: do not leave the child waiting
+    speech.timers.push(setTimeout(() => { if (!started && !over) finish(false); }, 4000));
+  }
+  function noteMiss(lang, chunk) {
+    if (CLIP.misses.length < 400) CLIP.misses.push(clipKey(lang, chunk));
+  }
+
+  // speak(text, {lang, split, gap, onDone, onBoundary(charIndexInText)})
   function speak(text, opts) {
     opts = opts || {};
-    text = String(text || "").replace(/[\u{1F000}-\u{1FFFF}\u{2190}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, " ").replace(/\s+([.,!?।])/g, "$1").replace(/:/g, ",").replace(/\s+/g, " ").trim();
-    if (!text) { if (opts.onDone) opts.onDone(); return; }
     const lang = normalizeLang(opts.lang);
     stopSpeak();
     const my = speech.token;
-    const slow = getSpeed() === "slow";
-    const gap = opts.gap != null ? opts.gap : (slow ? 650 : 300);
-    const chunks = opts.split === false ? [String(text)] : splitSentences(text);
+    const chunks = speechChunks(text, opts.split);
     if (!chunks.length) { if (opts.onDone) opts.onDone(); return; }
+    if (window.__chotuSpeakLog) chunks.forEach((c) => window.__chotuSpeakLog.push(clipKey(lang, c))); // test hook
     let offset = 0;
     const offsets = chunks.map((c) => { const o = offset; offset += c.length + 1; return o; });
     function finish() { if (my === speech.token && opts.onDone) opts.onDone(); }
-    if (!window.speechSynthesis) {
-      // no speech support: still advance after an estimated time so screens do not stall
-      speech.timers.push(setTimeout(finish, Math.min(6000, 600 + text.length * 70)));
-      return;
+    // One voice per utterance: use the recordings only when every sentence of it is recorded.
+    // Know My World is not recorded yet, so it stays fully on the device voice (no voice switching mid-lesson).
+    let useClips = null;
+    function clipsOk() {
+      if (useClips !== null) return useClips;
+      const cu = window.ChotuCourse && window.ChotuCourse.current ? window.ChotuCourse.current() : null;
+      const inWorld = state.screen === "unit" && cu && cu.unit && cu.unit.world;
+      useClips = !opts.noClip && !inWorld && chunks.every((c) => !!clipUrl(lang, c));
+      if (!useClips) chunks.forEach((c) => { if (!clipUrl(lang, c) || inWorld) noteMiss(lang, c); });
+      return useClips;
     }
     let i = 0;
     function next() {
       if (my !== speech.token) return;
       if (i >= chunks.length) { finish(); return; }
       const idx = i++;
-      const u = new SpeechSynthesisUtterance(chunks[idx]);
+      const chunk = chunks[idx];
+      const slow = getSpeed() === "slow";
+      let advanced = false;
+      const go = (gapMs) => {
+        if (advanced || my !== speech.token) return;
+        advanced = true;
+        speech.timers.push(setTimeout(next, idx === chunks.length - 1 ? 0 : gapMs));
+      };
+      const ttsGap = opts.gap != null ? opts.gap : (slow ? 650 : 300);
+      const clipGap = opts.gap != null ? opts.gap : (slow ? 450 : 220);
+      const url = clipsOk() ? clipUrl(lang, chunk) : null;
+      if (url) {
+        if (idx + 1 < chunks.length) warm(clipUrl(lang, chunks[idx + 1]));
+        let lastCi = -1;
+        const prog = opts.onBoundary ? (t, d) => {
+          const f = Math.max(0, Math.min(1, (t - 0.08) / Math.max(0.3, d - 0.25)));
+          const ci = Math.min(chunk.length - 1, Math.floor(f * chunk.length));
+          if (ci !== lastCi) { lastCi = ci; opts.onBoundary(offsets[idx] + ci, idx); }
+        } : null;
+        playClip(url, my, () => go(clipGap), () => ttsChunk(idx, chunk, () => go(ttsGap)), prog);
+        return;
+      }
+      ttsChunk(idx, chunk, () => go(ttsGap));
+    }
+    function ttsChunk(idx, chunk, go) {
+      if (my !== speech.token) return;
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+        // no speech support: still advance after an estimated time so screens do not stall
+        speech.timers.push(setTimeout(go, Math.min(6000, 600 + chunk.length * 70)));
+        return;
+      }
+      const u = new SpeechSynthesisUtterance(chunk);
       u.lang = lang;
-      // Always the cover "Hi Chotu" voice: same pitch, same Slow/Normal rate. Callers cannot override.
+      // Fallback is always the cover "Hi Chotu" voice: same pitch, same Slow/Normal rate.
       u.pitch = CHOTU_PITCH;
       u.rate = speechRate(lang);
       const voice = pickVoice(lang);
       if (voice) { try { u.voice = voice; } catch (e) {} }
-      let advanced = false;
-      const go = () => {
-        if (advanced || my !== speech.token) return;
-        advanced = true;
-        speech.timers.push(setTimeout(next, idx === chunks.length - 1 ? 0 : gap));
-      };
-      u.onend = go;
-      u.onerror = go;
+      let fired = false;
+      const once = () => { if (fired) return; fired = true; go(); };
+      u.onend = once;
+      u.onerror = once;
       if (opts.onBoundary) u.onboundary = (e) => { if (my === speech.token && e.name !== "sentence") opts.onBoundary(offsets[idx] + (e.charIndex || 0), idx); };
       // watchdog: some devices never fire onend
-      const est = Math.min(15000, 1200 + chunks[idx].length * 120 / (u.rate || 1));
-      speech.timers.push(setTimeout(go, est));
-      try { speechSynthesis.speak(u); } catch (e) { go(); }
+      const est = Math.min(15000, 1200 + chunk.length * 120 / (u.rate || 1));
+      speech.timers.push(setTimeout(once, est));
+      try { speechSynthesis.speak(u); } catch (e) { once(); }
     }
-    // Wait until the device voice list is ready so auto-spoken lessons use the same voice as a later "Hi Chotu" tap
-    whenVoicesReady(() => {
+    // Wait for the recorded-voice list, then for the device voices (fallback uses the same voice as "Hi Chotu")
+    whenManifest(() => {
       if (my !== speech.token) return;
-      speech.timers.push(setTimeout(next, 30));
+      whenVoicesReady(() => {
+        if (my !== speech.token) return;
+        speech.timers.push(setTimeout(next, 30));
+      });
     });
   }
   function speakRaw(text, langOverride, opts) {
@@ -1622,6 +1766,8 @@
   }
 
   function init() {
+    loadManifest();
+    ["pointerdown", "touchstart", "keydown"].forEach((ev) => document.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
     bind();
     applyI18n();
     showScreen("splash");
@@ -1637,6 +1783,11 @@
     speakRaw: speakRaw,
     speak: speak,
     stopSpeak: stopSpeak,
+    speechChunks: speechChunks,
+    clipKey: clipKey,
+    hasClip: hasClip,
+    preloadSpeech: preloadSpeech,
+    voiceStats: () => ({ manifest: CLIP.manifest ? Object.keys(CLIP.manifest).length : null, hits: CLIP.hits, plays: CLIP.plays, fails: CLIP.fails, misses: CLIP.misses.slice() }),
     getSpeed: getSpeed,
     setSpeed: setSpeed,
     hasVoice: hasVoice,

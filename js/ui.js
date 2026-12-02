@@ -140,7 +140,8 @@
             const lab = labelOf(ro);
             const m = txt("This one is right: " + lab + ". Let's go on.", "सही यह है: " + lab + "। चलो आगे चलें।");
             fbk.className = "fbk reveal-msg"; fbk.textContent = "👉 " + m;
-            C().speakRaw(m, null, { remember: false });
+            // spoken in three short pieces so the recorded voice can reuse "This one is right." and the answer word
+            C().speakRaw(txt("This one is right. " + lab + ". Let's go on.", "सही यह है। " + lab + "। चलो आगे चलें।"), null, { remember: false });
             if (ctx.onDone) ctx.onDone({ ok: false, tries, revealed: true });
           } else {
             const hint = txt(item.hintEn || "Look again. You can do it!", item.hintHi || "फिर से देखो। तुम कर सकते हो!");

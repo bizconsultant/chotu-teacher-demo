@@ -510,7 +510,11 @@
     const perSyl = slow ? 0.44 : 0.32;
     const state = { boundary: false };
     const text = r.lines[li];
-    startWordTimers(li, perSyl, my, opts.tones !== false, state);
+    // recorded voice: words follow the audio clock, and the soft tune notes stay quiet under the voice
+    const recorded = !!(C().hasClip && C().hasClip(text, r.lang, false));
+    if (recorded) state.boundary = true;
+    else startWordTimers(li, perSyl, my, opts.tones !== false, state);
+    if (C().preloadSpeech && r.lines[li + 1]) C().preloadSpeech(r.lines[li + 1], r.lang, false);
     // if the device reports word boundaries, follow them exactly instead
     const ws = wordsOf(text);
     const starts = []; let pos = 0; ws.forEach((w) => { starts.push(pos); pos += w.length + 1; });
@@ -519,7 +523,7 @@
       onBoundary: (ci) => {
         if (my !== token) return;
         let k = 0; for (let j = 0; j < starts.length; j++) if (ci >= starts[j]) k = j;
-        if (ci > 0 || starts.length === 1) { state.boundary = true; lightWord(li, k); }
+        if (recorded || ci > 0 || starts.length === 1) { state.boundary = true; lightWord(li, k); }
       },
       onDone: () => { if (my !== token) return; finishLine(li); later(done, slow ? 700 : 350, my); }
     });
