@@ -572,10 +572,41 @@
     hooks("onScreen", id);
   }
 
+  // Cover "Hi Chotu" uses speakRaw(t("greetSpeech")) -> speak() with these settings.
+  // Every other utterance (lessons, feedback, rhymes, reels, Hindi) must use the same.
+  const CHOTU_PITCH = 1.4;
+  function normalizeLang(code) {
+    const c = String(code || (state.lang === "hi" ? "hi-IN" : "en-IN")).toLowerCase().replace("_", "-");
+    if (c.indexOf("hi") === 0) return "hi-IN";
+    return "en-IN";
+  }
+  function refreshVoices() {
+    speech.voices = window.speechSynthesis ? (speechSynthesis.getVoices() || []) : [];
+    return speech.voices;
+  }
+  function voicesList() {
+    return (speech.voices && speech.voices.length) ? speech.voices : refreshVoices();
+  }
+  function whenVoicesReady(cb) {
+    if (voicesList().length || !window.speechSynthesis) { cb(); return; }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      try { speechSynthesis.removeEventListener("voiceschanged", onCh); } catch (e) {}
+      refreshVoices();
+      cb();
+    };
+    const onCh = () => finish();
+    try { speechSynthesis.addEventListener("voiceschanged", onCh); } catch (e) {}
+    refreshVoices();
+    if (speech.voices.length) { finish(); return; }
+    setTimeout(finish, 700);
+  }
   function pickVoice(langCode) {
-    const voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+    const voices = voicesList();
     if (!voices.length) return null;
-    const want = langCode.toLowerCase();
+    const want = normalizeLang(langCode).toLowerCase();
     const norm = (v) => (v.lang || "").toLowerCase().replace("_", "-");
     return voices.find((v) => norm(v) === want) ||
       voices.find((v) => norm(v).startsWith(want.slice(0, 2) + "-in")) ||
@@ -584,7 +615,7 @@
 
   // ---- Voice: slow, short sentences, pauses between sentences -------------
   const VOICE_KEY = "chotuVoiceSpeed";
-  const speech = { token: 0, timers: [], last: "" };
+  const speech = { token: 0, timers: [], last: "", voices: [] };
   function getSpeed() {
     try { return localStorage.getItem(VOICE_KEY) === "normal" ? "normal" : "slow"; } catch (e) { return "slow"; }
   }
@@ -619,16 +650,18 @@
     return parts.map((x) => x.trim()).filter((x) => /[A-Za-z0-9\u0900-\u097F]/.test(x));
   }
   function hasVoice(langCode) {
-    const voices = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+    const voices = voicesList();
     if (!voices.length) return null; // unknown (voices not loaded)
-    return !!pickVoice(langCode) && (pickVoice(langCode).lang || "").toLowerCase().slice(0, 2) === langCode.toLowerCase().slice(0, 2);
+    const v = pickVoice(langCode);
+    const want = normalizeLang(langCode).slice(0, 2);
+    return !!v && (v.lang || "").toLowerCase().slice(0, 2) === want;
   }
   // speak(text, {lang, split, gap, rate, pitch, onDone, onBoundary(charIndexInText)})
   function speak(text, opts) {
     opts = opts || {};
     text = String(text || "").replace(/[\u{1F000}-\u{1FFFF}\u{2190}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, " ").replace(/\s+([.,!?।])/g, "$1").replace(/:/g, ",").replace(/\s+/g, " ").trim();
     if (!text) { if (opts.onDone) opts.onDone(); return; }
-    const lang = opts.lang || (state.lang === "hi" ? "hi-IN" : "en-IN");
+    const lang = normalizeLang(opts.lang);
     stopSpeak();
     const my = speech.token;
     const slow = getSpeed() === "slow";
@@ -650,8 +683,9 @@
       const idx = i++;
       const u = new SpeechSynthesisUtterance(chunks[idx]);
       u.lang = lang;
-      u.pitch = opts.pitch || 1.4;
-      u.rate = opts.rate || speechRate(lang);
+      // Always the cover "Hi Chotu" voice: same pitch, same Slow/Normal rate. Callers cannot override.
+      u.pitch = CHOTU_PITCH;
+      u.rate = speechRate(lang);
       const voice = pickVoice(lang);
       if (voice) { try { u.voice = voice; } catch (e) {} }
       let advanced = false;
@@ -668,7 +702,11 @@
       speech.timers.push(setTimeout(go, est));
       try { speechSynthesis.speak(u); } catch (e) { go(); }
     }
-    speech.timers.push(setTimeout(next, 30));
+    // Wait until the device voice list is ready so auto-spoken lessons use the same voice as a later "Hi Chotu" tap
+    whenVoicesReady(() => {
+      if (my !== speech.token) return;
+      speech.timers.push(setTimeout(next, 30));
+    });
   }
   function speakRaw(text, langOverride, opts) {
     opts = Object.assign({}, opts || {});
@@ -1577,7 +1615,10 @@
     $("#btn-mic").addEventListener("click", startListening);
     $("#btn-rupee-next").addEventListener("click", newRupeeRound);
     window.addEventListener("resize", () => { if (state.screen === "slate") resizeSlate(); });
-    if (window.speechSynthesis) speechSynthesis.addEventListener("voiceschanged", function () {});
+    if (window.speechSynthesis) {
+      refreshVoices();
+      speechSynthesis.addEventListener("voiceschanged", refreshVoices);
+    }
   }
 
   function init() {
@@ -1600,6 +1641,9 @@
     setSpeed: setSpeed,
     hasVoice: hasVoice,
     pickVoice: pickVoice,
+    speechRate: speechRate,
+    voicePitch: () => CHOTU_PITCH,
+    normalizeLang: normalizeLang,
     lastSpoken: () => speech.last,
     renderSpeedControl: renderSpeedControl,
     addStars: addStars,

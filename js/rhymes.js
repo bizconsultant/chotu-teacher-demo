@@ -507,8 +507,7 @@
     const r = cur;
     setLine(li);
     const slow = C().getSpeed() === "slow";
-    const rate = slow ? 0.62 : 0.8;
-    const perSyl = slow ? 0.5 : 0.36;
+    const perSyl = slow ? 0.44 : 0.32;
     const state = { boundary: false };
     const text = r.lines[li];
     startWordTimers(li, perSyl, my, opts.tones !== false, state);
@@ -516,7 +515,7 @@
     const ws = wordsOf(text);
     const starts = []; let pos = 0; ws.forEach((w) => { starts.push(pos); pos += w.length + 1; });
     C().speak(text, {
-      lang: r.lang, split: false, rate, pitch: 1.4,
+      lang: r.lang, split: false,
       onBoundary: (ci) => {
         if (my !== token) return;
         let k = 0; for (let j = 0; j < starts.length; j++) if (ci >= starts[j]) k = j;
